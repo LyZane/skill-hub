@@ -1,15 +1,33 @@
-# 推广消耗获取（阿里妈妈万相台无界版导出）
+# 推广消耗获取（首页今日实时 + 日报表直连 + 导出兜底）
 
-一键脚本：`scripts/export_promo_report.sh [N=30 | 起始日期 结束日期] [--no-import]`
-权威 SOP：`docs/07-推广消耗自动导出SOP.md`
+**今日总推广费用（2026-11-13 上线）**：`.venv/bin/python -c "from app.services.sync import run_sync; run_sync('alimama_realtime')"`
+- 复用 `/report/query.json`，设 `fromRealTime=true`、起止日期均为今天，取 `data.totalData[0].charge`
+  作为首页「账户整体」总花费；与页面展示的账户合计一致，不逐小时求和，不用 `list` 覆盖总额。
+- `sync_promo_realtime` 幂等覆盖 promo_daily 今天（含 0 元），raw.source=`home_realtime`；请求失败不覆盖旧值，
+  次日日报表会覆盖成最终数。实时页据此计算销售净利；自动更新独立为 `alimama_realtime`，默认每 5 分钟，
+  不受昨日日报表的 08:00 后每天一次限制。实时记录**不推进历史水位**；历史直连、TOP 与文件导入共用
+  `promo_history_last_date`，避免实时跨日导致中间缺口被跳过。旧库无新水位时首次重查最近 30 天（pitfalls #42）。
+- 首页注明不含超级直播全站推广、超级直播券、短直联动，实时合计沿用该口径；完整历史以基础报表为准。
+
+**昨日与历史一键直连（2026-11-04 上线，首选）**：`scripts/fetch_promo_direct.sh [N]`
+- 读 Chrome 登录态直接调 `/report/query.json`（`queryDomains=["date","scene"]` 一请求拿
+  场景×日矩阵），约 5 秒；实现 `app/connectors/alimama_direct.py`，已接入
+  `run_sync('alimama_direct')`。数值与导出报表逐日一致（10-31~11-03 对数验证）。
+- 前提：Chrome 开着且万相台已登录；首次弹一次钥匙串授权点「始终允许」。
+- 失败（Chrome 未开/登录失效/风控熔断）时脚本报错并指引降级导出。
+
+一键导出（大缺口可选 / 直连兜底）：`scripts/export_promo_report.sh [N=30 | 起始日期 结束日期] [--no-import]`
+权威 SOP：`docs/07-推广消耗自动导出SOP.md`。直连按「场景×日」100 行/页拉取，少量页时仍比浏览器
+导出快；预计页数多、超过平台窗口或直连失败时，直接评估并改用批量导出，不机械翻页。
 
 ## 极限时点（重要：别白跑）
 
-- 最新**只能拉到昨天**——阿里妈妈口径当天消耗未结算完整。
-- 且**昨日数据次日上午才生成**：凌晨跑只拿到前天。脚本遇明细无数据会等 30 秒重查、仍无则
-  报「平台数据未生成」、**拒绝下载空报表**——这是护栏不是故障，上午再跑即可，别反复重试。
-- 万相台无对账单类开放 API；TOP 侧 universalbp API 已封装（`app/connectors/alimama_report.py`）
-  但需软件著作权，暂缓。
+- **今日首页总额可盘中拉取**，但属于进行中数字；昨日与历史的场景级终值仍只能拉到昨天。
+- **昨日终值次日 08:00 后才生成**：凌晨跑日报表只拿到前天（直连表现为窗口末日无数据行/回执 note
+  提示；导出脚本护栏报「平台数据未生成」）——这是护栏不是故障，08:00 后再跑即可，别反复重试。
+  自动更新只认当天 08:00 后完成的成功记录，凌晨成功不计入当天；当天成功后不再重复自动拉取。
+- TOP 侧 universalbp API 已封装（`app/connectors/alimama_report.py`）但需软件著作权，
+  用户 2026-11-04 决定放弃软著路线，直连即长期主通道。
 
 ## 页面操作要点（手工兜底用）
 

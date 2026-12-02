@@ -1,6 +1,6 @@
 # 自动化通道：AutoGLM、chrome_exec、API（含死路档案）
 
-## 通道 1：AutoGLM 浏览器代理（当前主力）
+## 通道 1：AutoGLM 浏览器代理（直连失败时的兜底）
 
 驱动**真实 Chrome**（扩展通道，带用户登录态）完成与人工完全相同的页面操作。原则：凡操作
 商家后台，一律走这种带登录态的 Chrome 通道；agent 客户端自带的内置/无头浏览器没有登录态，
@@ -39,9 +39,29 @@ AppleScript 已踩平的坑（改脚本时别回退）：
 - `execute javascript` 只回**同步**结果——异步 fetch 用两段式：第一段发请求把结果挂
   `window.__x`，sleep 后第二段读 `window.__x`。
 
-待落地机会：体验分「每月趋势」XHR 直连（等一次抓包，见 references/experience.md）。
+2026-11-05 已通过此通道从 performance 资源记录找到体验分 `tmallStoreIndicatorsTrend` 接口，
+随后转为 cookie 直读直连；整段趋势一次请求返回，详见 references/experience.md。
 
-## 通道 3：平台 API（支付宝已通；订单/推广暂缓）
+## 通道 3：cookie 直读直连（2026-11-04 已成为日常主通道）
+
+不开浏览器页面、不用 AutoGLM：**browser_cookie3 直接读 Chrome 的 cookie**（macOS 可行，不导出
+cookie、不改浏览器设置）+ 本地构造请求直调平台接口。已落地：万相台消耗、千牛订单、体验分、
+千牛退款报表、包裹中心异常与多包裹发货明细；发货记录以千牛「已发货」页面 `queryOrderList` 为主，
+详情补充有效运单，不用可能漏批次的 `packageInfos` 汇总直接判定。
+`app/connectors/mtop_client.py` 支持 mtop GET/POST 签名和令牌换发。
+参考实现：`github.com/rakei076/alimama-cli`（万相台全端点、curl_cffi TLS 指纹伪装、令牌换发、
+风控熔断，MIT）、同作者 sycm-cli。
+
+- **首次使用弹一次 Keychain 授权**（「security 想取 Chrome Safe Storage」）——点「始终允许」
+  后永久免弹；用户不点则命令无限挂起（挂起即此因，别误判死循环）。
+- 登录判定：.taobao.com 域的 `cookie2`+`unb` 同时存在才算登录。
+- 风控照抄 alimama-cli 实践：请求间随机 1.8~3.5 秒、返回含「滑块/验证码/操作过于频繁」等
+  风控词立即熔断停跑、只读接口白名单、写操作一律拦截。
+- 已捕获端点与 mtop 签名细节见 references/catalog.md「直连研究台账」。
+- 局限：cookie2 是会话级，Chrome 重启后可能要用户在浏览器里刷一下登录才读得到；跑批前
+  先 `doctor` 式探活（checkAccess）。
+
+## 通道 4：平台 API（支付宝已通；订单/推广暂缓）
 
 | 源 | 接口 | 状态 |
 |----|------|------|
@@ -56,8 +76,10 @@ AppleScript 已踩平的坑（改脚本时别回退）：
 
 | 路 | 结论 |
 |----|------|
-| Chrome DevTools 协议（CDP 9222） | Chrome 136+ 禁止默认用户数据目录开远程调试，端口上只有空壳 404；独立 profile 又没登录态 |
+| 默认 Chrome 用户目录直接开 CDP 9222 | Chrome 136+ 禁止默认用户数据目录开远程调试，端口上只有空壳 404。**但客服项目已使用带登录态的调试会话作为 WebBridge 失效后的兜底**；不要把“默认目录不能开”扩大为“所有 CDP 都不能用” |
 | AutoGLM 页面内执行 JS | 动作集只有 navigate/click/type/extract_content 等，无 execute-js |
 | agent 客户端内置浏览器 | 没有商家后台登录态，无法用于千牛/万相台。若所用客户端日后提供「连接本机 Chrome 扩展」的后端，在带登录态页面执行 JS（如 playwright.evaluate）是比抓包更顺的直连路径 |
+| Chrome 磁盘缓存挖 mtop URL（2026-11-04 试） | h5api 响应全为 no-store，不落盘缓存；1.4G 缓存里 0 条 h5api 引用。别再试 |
+| `defaults write` 开 AppleScript JS 开关（2026-11-04 试） | 运行中的 Chrome 不读该配置，需重启才生效；且开关会被 Chrome 更新重置（本次即被重置）。只能用户菜单点选：视图→开发者→允许来自 Apple 事件的 JavaScript |
 | 万相台「昨日」数据凌晨拉 | 平台次日上午才生成；脚本已加护栏报「平台数据未生成」，重试无意义 |
 | 支付宝离线下载接口 | 未签约无权限，用在线实时接口替代 |

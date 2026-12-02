@@ -20,6 +20,8 @@
   昨天」是设计如此，不是 bug。
 - 去重：优先 `account_log_id`（`log-<id>`），缺失时按 单号|类型|memo|金额|方向|时间 sha1。
 - 金额统一取绝对值入库（`amount_fen`），方向看 `direction` 字段。
+- 「交易还款-极速回款-售中退款(订单号)」的 `biz_orig_no` 可能为空，订单号只在 `trans_memo`；
+  利润计算须从备注识别并与退款单去重，否则同一退款会在账单和售后报表各算一次（2026-11-04 已修复）。
 
 ## 在整个链路里的双重角色
 
@@ -34,6 +36,7 @@
 
 | 现象 | 处置 |
 |------|------|
+| `No module named 'app.services.shop_identity'` | 2026-11-18 已修复错误导入路径；店铺校验统一从 `app.connectors.shop_identity` 导入，升级后重试即可 |
 | `AlipayError: 部分日期失败` | stats 里有 `fail_detail` 逐日原因；网络抖动重跑即可（幂等，upsert） |
 | 提示未配置凭证 | `secrets/secrets.env` 缺 ALIPAY_APP_ID/ALIPAY_APP_PRIVATE_KEY，见 docs/04b |
 | 想重拉某几天 | 水位只进不退；直接指定日期区间调 `sync_bills(session, client, date_from, date_to)`（upsert 幂等） |
