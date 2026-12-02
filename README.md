@@ -17,6 +17,7 @@
 
 ### 电商 · 数据采集
 
+- <img src="pdd-data-encyclopedia/icon.svg" width="18"> **拼多多数据获取百科** `pdd-data-encyclopedia` —— 拼多多订单、资金、推广、售后、体验分与客服数据的同步、字段目录、验收和踩坑。
 - <img src="tmall-review-report/icon.svg" width="18"> **天猫评价采集报告** `tmall-review-report` —— 采集天猫商品评价与问大家，生成主图导航的交互式 HTML 口碑总览。
 - <img src="tmall-price-checker/icon.svg" width="18"> **天猫价格核对** `tmall-price-checker` —— 采集 SKU 价格输出 Excel/CSV，核对同店跨链接价格一致性。
 - <img src="jd-review-collector/icon.svg" width="18"> **京东评论采集分析** `jd-review-collector` —— 采集京东带图/视频买家评论，情感分类 + 关键词提炼，产出交互式洞察报告。
