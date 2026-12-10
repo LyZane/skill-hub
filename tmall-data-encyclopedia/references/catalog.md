@@ -39,7 +39,12 @@
 
 ### refund_orders（退款单全量，一行一单，导出列一列不丢）
 `refund_id`(幂等键) `tid` `outer_sku_id` `item_title` `refund_status` `goods_status`(货物状态,判发货后退款) `after_sale_type`(退货退款/仅退款/换货) `biz_scope`(售中/售后) `return_tracking_no`(退货物流单号,到仓比对键) `return_logistics_co` `buyer_return_time` `apply_time` `finish_time`(归期依据) `refund_amount_fen` `partial_full` `reason`(买家原因) `seller_note`(真实原因常在此) `raw` `updated_at`
-**粒度**：批量导出文件。
+**粒度**：批量导出文件。覆盖：申请时间 2026-05-08 起（2026-12-10 补了 05-07～08-04 这一段，此前只有近 90 天）。
+**注意**：① 很快关闭的整单退款可能没有主退款单，只剩「退运费」这类小额单，整单退款金额看
+`order_items.refund_fen` 合计；② `raw.pay_time`（订单付款时间）是不在订单表里的老订单**唯一**的付款时间来源；
+③ 订单不在 `orders`、又没有退款单、只在账单里出现的（小额打款、保证金代扣），用
+`.venv/bin/python -m scripts.check_legacy_orders <订单号>…` 向平台逐单读付款时间，结果记在
+`kv.legacy_order_pay_dates`（JSON，订单号→付款日期；`sync_runs` 留 `legacy_order_check` 回执），不改订单表和水位。
 
 ### logistics_traces（订单与售后物流轨迹，一行一个运单）
 `trace_key`(幂等键) `tid` `refund_id` `direction`(outbound/return/exchange) `tracking_no`
@@ -142,6 +147,9 @@
 - **① 千牛直连导出（2026-11-04 已落地，首选）**：`scripts/fetch_refund_direct.sh [N=90]`（实现
   `app/connectors/refund_direct.py`）——创建全字段报表→轮询本次任务→下载→导入，348 条实测
   **1.94 秒**，最新**今天**。全状态=`json.dumps(["-9999"])`；两次导出至少间隔 5 分钟。
+  **补历史区间**（2026-12-10 支持）：`scripts/fetch_refund_direct.sh <起始日期> <结束日期>`，闭区间、
+  按申请时间；2026-05-07～2026-08-04 一次约 3 秒、14 条，只新增更新这段的退款单，退款水位不动。
+  按 90 天一段往前补，两次之间仍隔 5 分钟。
 - **② 千牛退款报表 UI 导出（兜底）**：`scripts/export_refund_report.sh [起 止]`，批量，最新今天。
 - 报表全字段：退款编号/订单编号/支付宝交易号/订单付款时间/商品sku信息/商品id/宝贝标题/
   退款完结时间/退款申请时间/买家实际支付金额/退款总额/退款状态/货物状态/售后类型/

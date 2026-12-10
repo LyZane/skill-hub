@@ -22,7 +22,7 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
 | 支付宝账单 | **API 直连（已通）** | **今天盘中**（实时接口） | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('alipay_bill')"` | 输出 stats 无 `days_fail`；水位=昨天属正常（游标设计如此，见 references/alipay.md） |
 | 订单明细 | **小缺口千牛直连；大缺口批量导出** | **今天盘中**（按付款时间窗口） | `scripts/fetch_orders_direct.sh [N]`（新单默认从水位向前重叠 1 天，另轮回回刷未结束旧单；新单窗口超过 10 页用 `export_order_report.sh 起 止`） | 直连必见「✓ 订单直连拉取完成」；导出必见导入回执；都要复核水位 |
 | 推广消耗 | **直连（日报表＋首页实时）** | **今天盘中总额＋昨天终值**（昨日终值次日 08:00 后生成） | 今日：`.venv/bin/python -c "from app.services.sync import run_sync; run_sync('alimama_realtime')"`；昨日/历史：`scripts/fetch_promo_direct.sh [N]`（均需 Chrome 已登录万相台；历史失败降级导出） | 今日回执 `total_fen` 且 promo_daily 今天有值；昨日必见「✓ 推广直连拉取完成」+ 水位复核 |
-| 售后退款 | **千牛直连导出（2026-11-04 已落地，首选）** | **今天**（缺省近 90 天截至今天） | `scripts/fetch_refund_direct.sh [N=90]`（创建→轮询→下载→导入；失败降级 `scripts/export_refund_report.sh [起 止]`） | 必见「退款报表导入完成：N 条」+ 水位复核；两次导出至少间隔 5 分钟，自动更新至少 6 分钟 |
+| 售后退款 | **千牛直连导出（2026-11-04 已落地，首选）** | **今天**（缺省近 90 天截至今天；更早的按起止日期补，2026-12-10 实测） | `scripts/fetch_refund_direct.sh [N=90]`（创建→轮询→下载→导入；补历史 `scripts/fetch_refund_direct.sh 起 止`，按申请时间、90 天一段；失败降级 `scripts/export_refund_report.sh [起 止]`） | 必见「退款报表导入完成：N 条」+ 水位复核；补历史时退款水位应保持不变；两次导出至少间隔 5 分钟，自动更新至少 6 分钟 |
 | 店铺真实体验分 | **直连（2026-11-04 上线，首选）** | **只有昨天**（统计日 T-1） | `scripts/fetch_experience_direct.sh [N=1]`（失败降级 `fetch_experience_score.sh`） | 必见「✓ 体验分导入完成」+ 水位复核 |
 | 物流时效诊断 | **直连（2026-11-13 上线，首选）** | 报告日到昨天；考核付款周期约到 **11 天前**（等待签收） | `scripts/fetch_logistics_direct.sh` | stats 含报告周期/签收量/线路/明细 + 水位；明细仅最慢 100 行 |
 | 订单物流轨迹 | **wuliu2 + 千牛售后页面 AJAX（2026-12-01 接入）** | 当前已保存的发货、退货与换货节点 | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('logistics_traces')"`；单笔在订单详情点「更新本单轨迹」 | stats 含 shipments/events/remaining；独立水位，失败保留旧轨迹，绝不进入看板同步依赖 |
@@ -53,6 +53,7 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
    | 财务月报 | `monthly_report` | 支付宝、订单、推广、退款 |
    | 账单 / 分类明细（包括财务模块只看支付宝） | `bills` | **只拉支付宝** |
    | 售后 / 分销对账 | `aftersales` | 订单、退款；仓库登记用人工文件 |
+   | 历史订单售后（接手前订单在接手后的售后） | `legacy_aftersales` | 订单、退款、支付宝账单；退款报表只有近 90 天时先补历史，见 references/refund.md |
    | 物流时效诊断 | `logistics` | 只拉物流报告、趋势、商品、线路和到货明细 |
    | 订单物流轨迹 | `logistics_traces` | 独立小批量拉发货、退货、换货完整节点；订单详情默认只读本地 |
    | 发货巡检 | `shipping_inspection` | 订单、包裹中心异常、近 10 天实际包裹明细；检查单件及多件订单超发、多商品订单漏发 |
@@ -67,6 +68,8 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
    - 推广：今日总费用随时跑 `run_sync('alimama_realtime')`；昨日终值当天 08:00 后跑日报表，凌晨不要重试。
      历史页数多、超平台窗口或直连不通时用批量导出。
    - 退款：`scripts/fetch_refund_direct.sh` 本身就是批量导出；缺省近 90 天，两次至少间隔 5 分钟。
+     核对接手日、换人前后的费用时先看 `min(apply_time)`，不够早用 `fetch_refund_direct.sh 起 止` 补
+     （按申请时间，90 天一段）；售后金额不等于账户出的钱，实际垫付以账单里接手后的支出为准。
    - 体验分：`scripts/fetch_experience_direct.sh 1`；只有失败才降级 AutoGLM 读页面。
    - 物流：`scripts/fetch_logistics_direct.sh`；报告日到昨天不代表新付款订单已考核，须看返回的实际付款周期。
 4. **核对再汇报**：`get_watermark` 只复核本次依赖源，汇报时写清「每源覆盖到哪天」。
