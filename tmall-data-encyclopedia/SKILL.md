@@ -131,6 +131,7 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
 | [references/experience.md](references/experience.md) | 拉体验分；趋势回补；直连研究结论 |
 | [references/alipay.md](references/alipay.md) | 支付宝同步口径；水位语义；对账原理 |
 | [references/customer_service.md](references/customer_service.md) | 聊天、评价、平台投诉的接口/字段/粒度/补数命令 |
+| [references/complaint_orders.md](references/complaint_orders.md) | **客诉缺订单号／购买时间／快递时必读**：本地补全、历史聊天补读、人工核对与验收 SOP |
 | [references/channels.md](references/channels.md) | AutoGLM 用法细节；chrome_exec 快路；API 演进；死路档案 |
 | [references/pitfalls.md](references/pitfalls.md) | 任何异常先来这儿对号入座；**新坑也记到这儿** |
 | [references/CHANGELOG.md](references/CHANGELOG.md) | 本技能的迭代历史 |
