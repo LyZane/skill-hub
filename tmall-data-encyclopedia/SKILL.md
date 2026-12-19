@@ -26,7 +26,7 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
 | 店铺真实体验分 | **直连（2026-11-04 上线，首选）** | **只有昨天**（统计日 T-1） | `scripts/fetch_experience_direct.sh [N=1]`（失败降级 `fetch_experience_score.sh`） | 必见「✓ 体验分导入完成」+ 水位复核 |
 | 物流时效诊断 | **直连（2026-11-13 上线，首选）** | 报告日到昨天；考核付款周期约到 **11 天前**（等待签收） | `scripts/fetch_logistics_direct.sh` | stats 含报告周期/签收量/线路/明细 + 水位；明细仅最慢 100 行 |
 | 订单物流轨迹 | **wuliu2 + 千牛售后页面 AJAX（2026-12-01 接入）** | 当前已保存的发货、退货与换货节点 | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('logistics_traces')"`；单笔在订单详情点「更新本单轨迹」 | stats 含 shipments/events/remaining；独立水位，失败保留旧轨迹，绝不进入看板同步依赖 |
-| 发货巡检 | **mtop + 千牛已发货记录（WebBridge；详情兜底）** | 当前异常与近 10 天有效发货记录 | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('shipping_inspection_direct')"`；整页用 `shipping_inspection` | stats 含 exceptions/orders/packages/partials/unverified/overs；超发覆盖单件订单；任何订单失败不覆盖上次成功结果 |
+| 发货巡检 | **mtop + 千牛已发货记录（WebBridge；详情兜底）** | 当前异常与近 10 天有效发货记录；首次全量，之后增量 | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('shipping_inspection_direct')"`；整页用 `shipping_inspection` | stats 含 exceptions/orders/packages/partials/unverified/overs；超发覆盖单件订单；任何订单失败不覆盖上次成功结果 |
 | 客服聊天记录 | **WebBridge AJAX（CDP 兜底）** | **今天**（平台仅留近 3 个月） | `.venv/bin/python -m app.customer_service run --no-analysis` | 会话/消息新增更新回执 + 水位；不自动调 LLM |
 | 买家评价 | **WebBridge AJAX（CDP 兜底）** | **今天盘中** | `.venv/bin/python -m app.customer_service complaints fetch-reviews` | 评价新增/更新回执 + 水位 |
 | 平台投诉 | **WebBridge AJAX** | **今天盘中** | `.venv/bin/python -m app.customer_service complaints fetch-platform` | 四类投诉新增/更新回执 + 水位 |
@@ -56,7 +56,7 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
    | 历史订单售后（接手前订单在接手后的售后） | `legacy_aftersales` | 订单、退款、支付宝账单；退款报表只有近 90 天时先补历史，见 references/refund.md |
    | 物流时效诊断 | `logistics` | 只拉物流报告、趋势、商品、线路和到货明细 |
    | 订单物流轨迹 | `logistics_traces` | 独立小批量拉发货、退货、换货完整节点；订单详情默认只读本地 |
-   | 发货巡检 | `shipping_inspection` | 订单、包裹中心异常、近 10 天实际包裹明细；检查单件及多件订单超发、多商品订单漏发 |
+   | 发货巡检 | `shipping_inspection` | 订单、包裹中心异常、近 10 天实际包裹明细；首次全量，之后增量；检查单件及多件订单超发、多商品订单漏发 |
    | 客服巡检 / 客诉总览 | `customer_service` / `complaints` | 聊天 / 聊天、评价、平台投诉、共享订单 |
 
    单源查看用 `orders` / `promo` / `experience` / `logistics` / `logistics_traces` / `refunds` / `reviews` / `platform_complaints`。

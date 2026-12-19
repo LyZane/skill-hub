@@ -225,6 +225,11 @@
   按发货时间倒序翻页，覆盖单件订单；同一订单同一子订单按全部包裹合计，实发大于购买即在页面
   「发货数量超过订单」展示商品、应发/实发/多发数量和运单。2026-11-29 正式同步实测 444 个包裹、
   1 笔买 2 发 3。平台列表无仓库字段，不能据此归因到具体仓。
+- **增量巡检（2026-12-19 接入）**：首次成功同步建立近 10 天底账，之后从
+  `kv.shipping_inspection_checked_at` 回退 2 小时读取全店新发货，已有 `shipping_packages` 保留并按
+  `(tid, package_id)` 合并；多商品订单只在有新包裹、首次核对、之前未核完或有平台异常时逐单复查，
+  已结案且没有新包裹的不再重复请求。任一步失败保留上次结果且不推进成功时间；成功时间早于近 10 天
+  窗口时自动重新全量建账。平台当前异常与超时未发仍每轮全量检查。
 - **关键匹配**：已发货记录 `baseInfo.fields` 含 `orderId/tradeId/orderCode`，`logisticsInfos` 含快递和运单，
   `children[].orderGoodsId` 对应公共 `order_items.oid`，数量取 `orderGoodsAmount`。不得用 `packageInfos`
   汇总直接判定：它可能合并同子订单数量并漏掉其他批次。详情中 `orderGoodsListVo.orderGoodsId` 又是另一套编号，
