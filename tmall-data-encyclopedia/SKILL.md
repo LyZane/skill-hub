@@ -1,6 +1,6 @@
 ---
 name: tmall-data-encyclopedia
-description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、退款、体验分、支付宝账单、客服聊天、买家评价、平台投诉的采集命令、字段、粒度、最新时点、备选获取链与踩坑。凡拉取/同步/补齐店铺数据、导出导入、浏览器取数、缺单排查或问数据位置/字段/时点，先读本技能。
+description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、退款、体验分、支付宝账单、客服聊天、买家评价、旺旺会话评价、平台投诉的采集命令、字段、粒度、最新时点、备选获取链与踩坑。凡拉取/同步/补齐店铺数据、导出导入、浏览器取数、缺单排查或问数据位置/字段/时点，先读本技能。
 ---
 
 # 天猫数据获取百科（tmall-data-encyclopedia）
@@ -21,7 +21,8 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
 |----|------|-----------|--------------------------|-------------------------------------|
 | 支付宝账单 | **API 直连（已通）** | **今天盘中**（实时接口） | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('alipay_bill')"` | 输出 stats 无 `days_fail`；水位=昨天属正常（游标设计如此，见 references/alipay.md） |
 | 订单明细 | **小缺口千牛直连；大缺口批量导出** | **今天盘中**（按付款时间窗口） | `scripts/fetch_orders_direct.sh [N]`（新单默认从水位向前重叠 1 天，另轮回回刷未结束旧单；新单窗口超过 10 页用 `export_order_report.sh 起 止`） | 直连必见「✓ 订单直连拉取完成」；导出必见导入回执；都要复核水位 |
-| 推广消耗 | **直连（日报表＋首页实时）** | **今天盘中总额＋昨天终值**（昨日终值次日 08:00 后生成） | 今日：`.venv/bin/python -c "from app.services.sync import run_sync; run_sync('alimama_realtime')"`；昨日/历史：`scripts/fetch_promo_direct.sh [N]`（均需 Chrome 已登录万相台；历史失败降级导出） | 今日回执 `total_fen` 且 promo_daily 今天有值；昨日必见「✓ 推广直连拉取完成」+ 水位复核 |
+| 订单运单号（一单多包裹的全部运单） | **全店已发货记录成批核对（2026-12-06）；千牛订单详情补缺** | 当前已发货记录（实测翻到约 100 天前） | 运费页「补齐物流单号」，或 `.venv/bin/python -m scripts.backfill_order_shipments`（先 `--details-only` 读详情补缺，再成批核对；见 pitfalls #60/#61） | `sync_runs` 有 `order_shipments`/`order_shipments_detail` 回执；**别逐单狂读包裹明细**，40 多笔就触发访问验证 |
+| 推广消耗 | **直连（日报表＋首页实时＋全站费比模式）** | **今天盘中总额＋昨天终值**（昨日终值次日 08:00 后生成） | 今日：`.venv/bin/python -c "from app.services.sync import run_sync; run_sync('alimama_realtime')"`；昨日/历史：`scripts/fetch_promo_direct.sh [N]`（均需 Chrome 已登录万相台；历史失败降级导出） | 今日回执 `total_fen` 且 promo_daily 今天有值；昨日必见「✓ 推广直连拉取完成」+ 水位复核；回执里有 `cost_ratio_fen`（全站费比模式，首页合计和基础报表里没有，pitfalls #85） |
 | 售后退款 | **千牛直连导出（2026-11-04 已落地，首选）** | **今天**（缺省近 90 天截至今天；更早的按起止日期补，2026-12-10 实测） | `scripts/fetch_refund_direct.sh [N=90]`（创建→轮询→下载→导入；补历史 `scripts/fetch_refund_direct.sh 起 止`，按申请时间、90 天一段；失败降级 `scripts/export_refund_report.sh [起 止]`） | 必见「退款报表导入完成：N 条」+ 水位复核；补历史时退款水位应保持不变；两次导出至少间隔 5 分钟，自动更新至少 6 分钟 |
 | 店铺真实体验分 | **直连（2026-11-04 上线，首选）** | **只有昨天**（统计日 T-1） | `scripts/fetch_experience_direct.sh [N=1]`（失败降级 `fetch_experience_score.sh`） | 必见「✓ 体验分导入完成」+ 水位复核 |
 | 物流时效诊断 | **直连（2026-11-13 上线，首选）** | 报告日到昨天；考核付款周期约到 **11 天前**（等待签收） | `scripts/fetch_logistics_direct.sh` | stats 含报告周期/签收量/线路/明细 + 水位；明细仅最慢 100 行 |
@@ -29,9 +30,11 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
 | 发货巡检 | **mtop + 千牛已发货记录（WebBridge；详情兜底）** | 当前异常与近 10 天有效发货记录；首次全量，之后增量 | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('shipping_inspection_direct')"`；整页用 `shipping_inspection` | stats 含 exceptions/orders/packages/partials/unverified/overs；超发覆盖单件订单；任何订单失败不覆盖上次成功结果 |
 | 客服聊天记录 | **WebBridge AJAX（CDP 兜底）** | **今天**（平台仅留近 3 个月） | `.venv/bin/python -m app.customer_service run --no-analysis` | 会话/消息新增更新回执 + 水位；不自动调 LLM |
 | 买家评价 | **WebBridge AJAX（CDP 兜底）** | **今天盘中** | `.venv/bin/python -m app.customer_service complaints fetch-reviews` | 评价新增/更新回执 + 水位 |
+| 旺旺会话评价（买家对客服会话的满意度；差评是哪次会话） | **生意参谋页面内 AJAX（2026-12-15 接入）** | **今天盘中**（历史至少能查到 2025-12） | `.venv/bin/python -m app.customer_service fetch-evaluations`（`--since YYYY-MM-DD` 补更早的历史） | 回执 `rows/new/updated/chats` + 水位 `wm_cs_evaluations`；差评带聊天原文 |
 | 平台投诉 | **WebBridge AJAX** | **今天盘中** | `.venv/bin/python -m app.customer_service complaints fetch-platform` | 四类投诉新增/更新回执 + 水位 |
 | 平台物流费用 | **千牛官方寄件 mtop 直连（2026-11-17 接入）** | **今天盘中**（已寄件列表） | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('platform_shipping_direct')"`（需先在运费页启用平台物流） | 回执含 matched/unmatched；未匹配订单继续配置兜底；首屏 render + 列表翻页，费用字段已用 287 笔真实寄件复核 |
 | 聚水潭商品库存 | **WebBridge 页面内 AJAX（2026-11-25 接入）** | **当前库存** | `.venv/bin/python -c "from app.services.sync import run_sync; run_sync('inventory')"`（Chrome 登录绑定本店的 ERP） | 回执 rows 与库内 SKU 数一致；水位=当天；先核对 ERP 授权店铺，空结果不落库 |
+| 待买家评价 / 邀评 | **评价管理页 AJAX + 桌面千牛窗口（2026-12-12 接入）** | **今天盘中**（买家签收后 15 天评价期内的全部订单） | 页面「经营 → 邀评」，或 `.venv/bin/python -m scripts.review_invite run`（演练，不发送） | 列表 5 页约 5 秒；逐单约 13 秒；真发送须先在页面打开开关；规则见 references/customer_service.md「待评价与邀评」 |
 | 仓库售后登记 | 月度文件（人工转发） | 收到文件那天 | 数据水位 → 数据导入 手动上传 | 导入回执；月更，无需每日补 |
 
 各源水位游标与兜底查询在 `app/services/freshness.py` 的 `SOURCES`。
@@ -41,6 +44,12 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
 1. **前置检查（必做）**：`curl -sI http://127.0.0.1:8000 | grep -i '^server'` 应为 `uvicorn`。
    是别的进程（如 `python3 -m http.server`）→ 先按看板仓库 AGENTS.md 重启服务，否则浏览器导出全部白跑、
    导入还会静默失败（501）。案例见 references/pitfalls.md #4。
+   电脑重启后还要确认浏览器桥接在跑：`~/.kimi-webbridge/bin/kimi-webbridge status` 里 `"running":false` 就先
+   `~/.kimi-webbridge/bin/kimi-webbridge start`，等 `"extension_connected":true` 再拉（守护进程不自启，否则库存、
+   聊天、物流轨迹等走 WebBridge 的来源全部 Connection refused，见 references/pitfalls.md #58）。
+   库存报「未登录」是另一回事：先核对当前连接的是哪个浏览器/Chrome 用户，ERP 可能登录在另一个浏览器里；
+   当前连接的浏览器里若确实跳登录页，就是 ERP 登录态过期（近两天约一天掉一次），要重新登录再拉，别反复重试
+   （见 references/pitfalls.md #59、#93）。
 2. **先定范围，再查依赖源水位**：用户明确功能、页面或指标时，只拉该功能需要的数据，禁止默认
    `run_sync('all')`。只有明确要求「全部同步 / 补齐所有数据源」或每日定时任务才全量。功能依赖以
    `app/services/sync.py` 的 `FEATURE_SOURCES` 为准：
@@ -52,26 +61,30 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
    | 财务收支汇总 | `finance` | 支付宝、订单、推广 |
    | 财务月报 | `monthly_report` | 支付宝、订单、推广、退款 |
    | 账单 / 分类明细（包括财务模块只看支付宝） | `bills` | **只拉支付宝** |
-   | 售后 / 分销对账 | `aftersales` | 订单、退款；仓库登记用人工文件 |
+   | 售后 / 分销对账 | `aftersales` | 订单、退款；仓库登记用人工文件。运费核对靠订单的全部运单号，缺时点运费页「补齐物流单号」 |
    | 历史订单售后（接手前订单在接手后的售后） | `legacy_aftersales` | 订单、退款、支付宝账单；退款报表只有近 90 天时先补历史，见 references/refund.md |
    | 物流时效诊断 | `logistics` | 只拉物流报告、趋势、商品、线路和到货明细 |
    | 订单物流轨迹 | `logistics_traces` | 独立小批量拉发货、退货、换货完整节点；订单详情默认只读本地 |
    | 发货巡检 | `shipping_inspection` | 订单、包裹中心异常、近 10 天实际包裹明细；首次全量，之后增量；检查单件及多件订单超发、多商品订单漏发 |
-   | 客服巡检 / 客诉总览 | `customer_service` / `complaints` | 聊天 / 聊天、评价、平台投诉、共享订单 |
+   | 客服巡检 / 客诉总览 | `customer_service` / `complaints` | 聊天、旺旺会话评价 / 聊天、评价、平台投诉、共享订单 |
 
-   单源查看用 `orders` / `promo` / `experience` / `logistics` / `logistics_traces` / `refunds` / `reviews` / `platform_complaints`。
+   单源查看用 `orders` / `promo` / `experience` / `logistics` / `logistics_traces` / `refunds` / `reviews` / `platform_complaints` / `cs_evaluations`。
    用户指定单个指标时，最小范围优先于整页依赖。
 3. **只补齐本次依赖源**，每个源拉到它**各自**的极限时点（上表），不是统一停到昨天：
    - 支付宝：API 一条命令，随时可跑，最先跑（其他源的对账依赖它）。
    - 订单：10 页内用 `scripts/fetch_orders_direct.sh`，按水位决定起点并重叠一天；超过 10 页直接
      `scripts/export_order_report.sh 起始日期 结束日期` 批量导出，不做大量翻页。
    - 推广：今日总费用随时跑 `run_sync('alimama_realtime')`；昨日终值当天 08:00 后跑日报表，凌晨不要重试。
-     历史页数多、超平台窗口或直连不通时用批量导出。
+     历史页数多、超平台窗口或直连不通时用批量导出。推广费含货品全站推广的全站费比模式——首页合计和
+     基础日报表里都没有这一项，程序单独取了加上；导出的报表文件也不含（pitfalls #85）。
    - 退款：`scripts/fetch_refund_direct.sh` 本身就是批量导出；缺省近 90 天，两次至少间隔 5 分钟。
      核对接手日、换人前后的费用时先看 `min(apply_time)`，不够早用 `fetch_refund_direct.sh 起 止` 补
      （按申请时间，90 天一段）；售后金额不等于账户出的钱，实际垫付以账单里接手后的支出为准。
    - 体验分：`scripts/fetch_experience_direct.sh 1`；只有失败才降级 AutoGLM 读页面。
    - 物流：`scripts/fetch_logistics_direct.sh`；报告日到昨天不代表新付款订单已考核，须看返回的实际付款周期。
+   - 运单号：订单同步每轮顺带核对一小批；运费对不上、页面提示缺运单号时，在分销对账单的运费页点
+     「补齐物流单号」（后台跑、页面自动刷新、补完自动重新匹配），整批历史用
+     `scripts/backfill_order_shipments.py`。
 4. **核对再汇报**：`get_watermark` 只复核本次依赖源，汇报时写清「每源覆盖到哪天」。
    对账报「N 笔付款扣费不在订单表」时，先查 `sync_runs` 确认导入真的落库了，再怀疑缺单。
 
@@ -88,6 +101,15 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
    严禁下载旧任务、隐私弹窗确认等）。只有脚本坏了才考虑手工 AutoGLM，且必须复用脚本里
    的任务提示词改（各 references 里有）。
 6. 拉数结果对用户汇报时用大白话（老妪能解），别说「快照」「游标」这类内部词。
+7. **同一个账号的请求量要克制**（2026-12-09 卖家后台出现「异常访问行为」安全提示，见 pitfalls #62）：
+   先算清一天多发多少请求，再决定间隔；失败被平台拦下后不原地重试；不开按小时重复空跑的任务；
+   同一数据源不同时跑两路。出现「哎哟喂,被挤爆啦」「FAIL_SYS_USER_VALIDATE」就是已经被拦，
+   立即停手，到 Chrome 里完成验证后再少量重试。看板自动更新每天 1:00–8:00 暂停，这段时间要用最新
+   数据得手动同步；各数据源的更新间隔以看板「数据水位」页的设置为准，不要按文档里的默认值推断。
+8. **LLM 额度也要先算再用**（2026-12-10 客诉全量扫描把 5 小时额度用光，见 pitfalls #63）：
+   跑质检分析或客诉扫描前先估这次要调多少次模型（日志首行有「待扫 N、并发 M」），上百次就把
+   `inspect.concurrency` 调小；出现 429 立即停、不原地重试，没判到的部分可以人工读、手工录入。
+   做客诉巡检按 `references/customer_service.md`「客诉巡检批次」的顺序走。
 
 ## 四、通道优先级（用户 2026-11-03 定：优雅高效优先）
 
@@ -133,7 +155,7 @@ description: 天猫/淘宝店铺数据获取手册与目录：订单、推广、
 | [references/refund.md](references/refund.md) | 拉退款报表（回填退款原因） |
 | [references/experience.md](references/experience.md) | 拉体验分；趋势回补；直连研究结论 |
 | [references/alipay.md](references/alipay.md) | 支付宝同步口径；水位语义；对账原理 |
-| [references/customer_service.md](references/customer_service.md) | 聊天、评价、平台投诉的接口/字段/粒度/补数命令 |
+| [references/customer_service.md](references/customer_service.md) | 聊天、评价、平台投诉的接口/字段/粒度/补数命令；待评价与邀评（列表接口、千牛窗口读法、四项核对）；旺旺会话评价（差评是哪次会话、评价列表与聊天原文接口、怎么对上本地会话） |
 | [references/complaint_orders.md](references/complaint_orders.md) | **客诉缺订单号／购买时间／快递时必读**：本地补全、历史聊天补读、人工核对与验收 SOP |
 | [references/channels.md](references/channels.md) | AutoGLM 用法细节；chrome_exec 快路；API 演进；死路档案 |
 | [references/pitfalls.md](references/pitfalls.md) | 任何异常先来这儿对号入座；**新坑也记到这儿** |
